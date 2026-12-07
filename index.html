@@ -177,17 +177,17 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .toast { background:#14261c; }
 
 /* ===== home dashboard ===== */
-.hm-hero{background:#fff;border:1px solid #eef2ee;border-radius:18px;box-shadow:var(--shadow);padding:16px 16px 14px}
+.hm-hero{background:#fff;border:1px solid #eef2ee;border-radius:16px;box-shadow:var(--shadow);padding:16px 16px 14px}
 .hm-lbl{font-size:12px;color:var(--muted);font-weight:700}
 .hm-big{font-size:40px;font-weight:800;color:var(--g1);line-height:1.12;margin-top:2px;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
-.hm-big .cur{font-size:15px;font-weight:700;color:var(--muted);margin-inline-start:6px;letter-spacing:0}
+.hm-big .cur{font-size:15px;font-weight:700;color:var(--muted);margin-inline-start:7px;letter-spacing:0;vertical-align:.45em}
 .hm-sub{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .hm-sub>div+div{border-inline-start:1px solid var(--line);padding-inline-start:14px}
 .hm-sub b{display:block;font-size:17px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
 .hm-sub span{font-size:11.5px;color:var(--muted)}
-.hm-month{display:flex;align-items:center;justify-content:space-between;margin-top:12px;background:#f4f8f5;border-radius:12px;padding:9px 12px}
-.hm-month span{font-size:12px;color:var(--muted);font-weight:700}
-.hm-month b{font-size:14px;font-weight:800;color:var(--g1);font-variant-numeric:tabular-nums}
+.hm-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hm-monthpill{background:#f2f7f3;border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.hm-monthpill b{color:var(--g1);font-weight:800;margin-inline-start:5px;font-variant-numeric:tabular-nums}
 .hm-sec{display:flex;align-items:center;gap:8px;margin:16px 2px 8px}
 .hm-sec i{width:26px;height:26px;border-radius:9px;background:#eaf3ec;display:grid;place-items:center;font-style:normal;font-size:14px;line-height:1}
 .hm-sec h3{margin:0;font-size:13.5px;font-weight:800;color:var(--ink)}
@@ -997,13 +997,15 @@ function dashView(main) {
 
   main.innerHTML = `
     <section class="hm-hero">
-      <div class="hm-lbl">مبيعات اليوم</div>
+      <div class="hm-top">
+        <div class="hm-lbl">مبيعات اليوم</div>
+        <div class="hm-monthpill">الشهر<b>${money(S.monthTotal)}</b></div>
+      </div>
       <div class="hm-big">${num(t.total)}<span class="cur">ج.م</span></div>
       <div class="hm-sub">
-        <div><b>${num(t.count)}</b><span>فواتير</span></div>
+        <div><b>${num(t.count)}</b><span>فواتير النهارده</span></div>
         <div><b>${money(avg)}</b><span>متوسط الفاتورة</span></div>
       </div>
-      <div class="hm-month"><span>مبيعات الشهر</span><b>${money(S.monthTotal)}</b></div>
     </section>
 
     ${sec('🧾', 'الطلبات', fresh.length ? `<span class="hm-tag warn">${num(fresh.length)} جديد</span>` : '')}
