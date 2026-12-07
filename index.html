@@ -162,6 +162,20 @@ body.public { background:#f6f9f6; }
 .ok-line { color:#1f7a3a; font-weight:700; margin:2px 0 0; font-size:13px; }
 .mini.bad { background:#fdeaea; color:#b42318; }
 
+html, body { overflow-x: hidden; max-width: 100%; }
+.nav { display:flex; gap:2px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+.nav::-webkit-scrollbar { display:none; }
+.nav button { min-width:64px; min-height:54px; padding:6px 8px; font-size:11px; line-height:1.3; }
+.btn { min-height:46px; }
+.btn.ghost { border:1px solid var(--line); background:#fff; color:var(--g1); font-weight:700; }
+.mini { min-height:34px; min-width:44px; }
+.card h3 { font-size:14px; color:var(--g1); font-weight:800; margin:0 0 8px; }
+.card { margin-bottom:10px; }
+.modal .box { max-height:88vh; overflow-y:auto; }
+.card.tap:active, .it:active { transform:scale(.985); }
+.it { transition:transform .08s ease; }
+.toast { background:#14261c; }
+
 .login img { width:230px; height:auto; border-radius:16px; margin:0 auto 10px; display:block; }
 .chip img { width:100%; height:100%; object-fit:contain; background:#000; border-radius:11px; display:block; }
 .tagline { display:inline-block; background:#111; border:2px solid #d8a13a; color:#fff; border-radius:999px; padding:5px 14px; font-size:13px; font-weight:700; letter-spacing:.3px; margin:0 auto 10px; }
@@ -196,6 +210,25 @@ function toast(msg) {
   d.innerHTML = '<span>' + esc(msg) + '</span>';
   document.body.appendChild(d);
   setTimeout(() => d.remove(), 2200);
+}
+
+function errm(e) {
+  const m = String((e && (e.message || e.error_description || e.details || e)) || '');
+  if (/Invalid login credentials/i.test(m)) return 'اسم المستخدم أو كلمة المرور غلط';
+  if (/محجوز|duplicate key/i.test(m)) return 'الاسم محجوز بالفعل، جرّب حاجة تانية';
+  if (/Failed to fetch|NetworkError|Load failed|fetch/i.test(m)) return 'مفيش اتصال. اتأكد من الإنترنت وجرّب تاني';
+  if (/JWT|session|refresh/i.test(m)) return 'الجلسة انتهت. سجّل الدخول تاني';
+  if (/row-level security|permission/i.test(m)) return 'مش مسموح بالعملية دي لحسابك';
+  if (/[؀-ۿ]/.test(m)) return m;
+  return 'حصلت مشكلة ومحصلش حفظ. جرّب تاني، ولو اتكررت كلّم المدير.';
+}
+
+function paintCart() {
+  const old = document.querySelector('.cartbar');
+  if (S.page !== 'cashier' || !S.cart.length) { if (old) old.remove(); return; }
+  const html = '<div class="cartbar"><div class="in"><b>' + num(cartQty()) + '</b><div class="t">صنف في السلة · ' + money(cartTotal()) + '</div><button id="opencart">السلة</button></div></div>';
+  if (old) { old.outerHTML = html; } else { document.body.insertAdjacentHTML('beforeend', html); }
+  const oc = $('#opencart'); if (oc) oc.onclick = cartModal;
 }
 
 function modal(html) {
@@ -399,7 +432,7 @@ function pushCart(it, price, label) {
   const found = S.cart.find((l) => l.key === key);
   if (found) found.qty += 1;
   else S.cart.push({ key, id: it.id, name: it.name, price, label, qty: 1 });
-  render();
+  paintCart();
 }
 
 function cartModal() {
@@ -411,8 +444,8 @@ function cartModal() {
     </div>`).join('') : '<p class="muted">السلة فاضية</p>'}</div>
     <div class="total"><span>الإجمالي</span><b>${money(cartTotal())}</b></div>
     <button class="btn wide" id="save" ${S.cart.length ? '' : 'disabled'}>تم البيع</button>`);
-  $$('[data-plus]', m).forEach((b) => b.onclick = () => { const l = S.cart.find((x) => x.key === b.dataset.plus); l.qty += 1; m.remove(); cartModal(); });
-  $$('[data-minus]', m).forEach((b) => b.onclick = () => { const l = S.cart.find((x) => x.key === b.dataset.minus); l.qty -= 1; if (l.qty <= 0) S.cart = S.cart.filter((x) => x.key !== l.key); m.remove(); cartModal(); });
+  $$('[data-plus]', m).forEach((b) => b.onclick = () => { const l = S.cart.find((x) => x.key === b.dataset.plus); l.qty += 1; m.remove(); paintCart(); cartModal(); });
+  $$('[data-minus]', m).forEach((b) => b.onclick = () => { const l = S.cart.find((x) => x.key === b.dataset.minus); l.qty -= 1; if (l.qty <= 0) S.cart = S.cart.filter((x) => x.key !== l.key); m.remove(); paintCart(); cartModal(); });
   const sv = $('#save', m); if (sv) sv.onclick = () => saveSale(m);
 }
 
@@ -423,7 +456,7 @@ async function saveSale(m) {
   const payload = S.cart.map((l) => ({ id: l.id, price: l.price, qty: l.qty, label: l.label || null }));
   const { error } = await sb.rpc('record_sale', { p_items: payload, p_note: null });
   S.busy = false;
-  if (error) { toast('ماحصلش الحفظ: ' + error.message); if (btn) { btn.disabled = false; btn.textContent = 'تم البيع'; } return; }
+  if (error) { toast('ماحصلش الحفظ. ' + errm(error)); if (btn) { btn.disabled = false; btn.textContent = 'تم البيع'; } return; }
   S.cart = [];
   if (m) m.remove();
   await loadAll();
@@ -456,7 +489,7 @@ function itemsView(main) {
     e.stopPropagation();
     const it = S.items.find((x) => x.id === b.dataset.toggle);
     const { error } = await sb.from('items').update({ active: !it.active, updated_at: new Date().toISOString() }).eq('id', it.id);
-    if (error) return toast(error.message);
+    if (error) return toast(errm(error));
     await loadAll(); render();
   });
   $$('[data-edit]').forEach((row) => row.onclick = () => itemForm(S.items.find((x) => x.id === row.dataset.edit)));
@@ -512,7 +545,7 @@ function itemForm(it) {
     if (isNew) row.sort = (S.items.length + 1) * 10;
     const q = isNew ? sb.from('items').insert(row) : sb.from('items').update(row).eq('id', it.id);
     const { error } = await q;
-    if (error) return toast(error.message);
+    if (error) return toast(errm(error));
     m.remove(); await loadAll(); render(); toast('تم الحفظ');
   };
 }
@@ -566,7 +599,7 @@ function staffView(main) {
     const p = S.staff.find((x) => x.id === b.dataset.act);
     if (p.id === S.me.id) return toast('مش هتقدر توقف حسابك');
     const { error } = await sb.from('profiles').update({ active: !p.active }).eq('id', p.id);
-    if (error) return toast(error.message);
+    if (error) return toast(errm(error));
     await loadStaff(); render(); toast('تم');
   });
 }
@@ -586,7 +619,7 @@ function staffForm() {
     const role = $('#srole', m).value;
     if (!username || password.length < 6) return toast('اسم المستخدم وكلمة مرور 6 حروف على الأقل');
     const { error } = await sb.rpc('create_staff', { p_username: username, p_password: password, p_full_name: full_name, p_role: role });
-    if (error) return toast(error.message);
+    if (error) return toast(errm(error));
     m.remove(); await loadStaff(); render(); toast('تمت الإضافة');
   };
 }
@@ -652,25 +685,25 @@ function cleanView(main) {
         const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
         const p = today + '-' + Date.now() + '.' + ext;
         const { error: ue } = await sb.storage.from('clean-photos').upload(p, file, { upsert: true });
-        if (ue) { toast(ue.message); btn.disabled = false; btn.textContent = 'حفظ النهارده'; return; }
+        if (ue) { toast(errm(ue)); btn.disabled = false; btn.textContent = 'حفظ النهارده'; return; }
         path = p;
       }
       const items = $$('[data-ci]').filter((c) => c.checked).map((c) => c.dataset.ci);
       const { error } = await sb.from('clean_checks').upsert({ day: today, done_by: S.me.id, items, note: $('#cnote').value.trim(), photo_path: path, updated_at: new Date().toISOString() }, { onConflict: 'day' });
-      if (error) { toast(error.message); btn.disabled = false; btn.textContent = 'حفظ النهارده'; return; }
+      if (error) { toast(errm(error)); btn.disabled = false; btn.textContent = 'حفظ النهارده'; return; }
       await loadClean(); render(); toast('تم تسجيل النظافة');
-    } catch (e) { toast(String(e.message || e)); btn.disabled = false; btn.textContent = 'حفظ النهارده'; }
+    } catch (e) { toast(errm(e)); btn.disabled = false; btn.textContent = 'حفظ النهارده'; }
   };
   if (isAdmin()) {
     const add = $('#cadd'); if (add) add.onclick = async () => {
       const v = $('#cnew').value.trim(); if (!v) return;
       const { error } = await sb.from('clean_items').insert({ name: v, sort: (S.cleanItems.length + 1) * 10 });
-      if (error) return toast(error.message);
+      if (error) return toast(errm(error));
       await loadClean(); render(); toast('تمت الإضافة');
     };
     $$('[data-delci]').forEach((b) => b.onclick = async () => {
       const { error } = await sb.from('clean_items').update({ active: false }).eq('id', b.dataset.delci);
-      if (error) return toast(error.message);
+      if (error) return toast(errm(error));
       await loadClean(); render(); toast('اتشال');
     });
   }
@@ -817,7 +850,7 @@ function pubCheckout() {
     const btn = $('#psend', m); btn.disabled = true; btn.textContent = 'بيبعت…';
     const payload = PUB.cart.map((l) => ({ id: l.id, qty: l.qty, label: l.label }));
     const { data, error } = await sb.rpc('place_order', { p_name: name, p_phone: phone, p_note: note, p_mode: PUB.mode, p_address: address, p_items: payload });
-    if (error) { toast(error.message); btn.disabled = false; btn.textContent = 'تأكيد الطلب'; return; }
+    if (error) { toast(errm(error)); btn.disabled = false; btn.textContent = 'تأكيد الطلب'; return; }
     m.remove();
     PUB.done = { code: data.code, total: data.total, phone };
     PUB.cart = [];
@@ -875,12 +908,12 @@ function ordersView(main) {
     const hours = $('#ohours').value.trim();
     const value = Object.assign({}, S.shop || {}, { hours });
     const { error } = await sb.from('settings').upsert({ key: 'shop', value, updated_at: new Date().toISOString() });
-    if (error) return toast(error.message);
+    if (error) return toast(errm(error));
     S.shop = value; toast('تم الحفظ'); render();
   };
   $$('[data-st]').forEach((b) => b.onclick = async () => {
     const { error } = await sb.from('orders').update({ status: b.dataset.st, updated_at: new Date().toISOString() }).eq('id', b.dataset.id);
-    if (error) return toast(error.message);
+    if (error) return toast(errm(error));
     await loadOrders(); render(); toast('تم');
   });
 }
@@ -947,6 +980,17 @@ function dashView(main) {
     </div>`;
   $$('[data-go]', main).forEach((b) => b.onclick = () => { S.page = b.dataset.go; S.q = ''; render(); });
 }
+
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
+    setTimeout(() => { try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {} }, 250);
+  }
+});
+window.addEventListener('popstate', () => {
+  const ms = document.querySelectorAll('.modal');
+  if (ms.length) { ms.forEach((m) => m.remove()); try { history.pushState({}, ''); } catch (_) {} }
+});
 
 window.addEventListener('hashchange', () => { if (isPublicRoute()) publicBoot(); else if (!S.me) { loginView(); setTimeout(addPubLink, 60); } });
 
