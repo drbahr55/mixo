@@ -244,10 +244,10 @@ const priceVals = (it) => {
   const raw = Array.isArray(it.sizes) && it.sizes.length ? it.sizes.map((s) => s.p) : [it.price];
   return raw.map((v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v)));
 };
-const priced = (it) => priceVals(it).every((v) => v != null);
+const priced = (it) => priceVals(it).some((v) => v != null);
 const priceText = (it) => {
-  if (!priced(it)) return 'بدون سعر';
-  const ps = priceVals(it);
+  const ps = priceVals(it).filter((v) => v != null);
+  if (!ps.length) return 'بدون سعر';
   return ps.length > 1 ? ps.map(num).join(' / ') : num(ps[0]) + ' ج.م';
 };
 
