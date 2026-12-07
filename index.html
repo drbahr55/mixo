@@ -1040,7 +1040,7 @@ function dashView(main) {
       </button>` : ''}
     </div>
 
-    ${sec('⏱', 'آخر حركة في الكاشير', t.sales.length ? `${num(t.sales.length)} فاتورة` : '')}
+    ${sec('⏱', 'آخر حركة في الكاشير', t.sales.length ? `${num(t.sales.length)} فواتير` : '')}
     <div class="card hm-card">
       ${t.sales.length ? t.sales.slice(0, 5).map((s) => `<div class="lrow"><div class="nm"><b>${money(s.total)}</b><span>${stamp(s.created_at)} · ${esc((s.profiles && s.profiles.full_name) || '')}</span></div><span class="badge">${num(s.item_count)} صنف</span></div>`).join('')
         : '<p class="muted one">مفيش فواتير النهارده.</p>'}
