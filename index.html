@@ -144,6 +144,24 @@ input,select,textarea{font-family:inherit; font-size:16px}
 .dayc.miss { background: #fdeaea; color: #b42318; }
 .dayc.wait { background: #fff5e5; color: #a86200; }
 
+body.public { background:#f6f9f6; }
+.pubwrap { max-width:820px; margin:0 auto; padding:14px 14px 90px; }
+.pubhead { display:flex; align-items:center; gap:10px; background:#0d0d0d; border-radius:16px; padding:10px 12px; margin-bottom:10px; }
+.pubhead img { width:64px; height:64px; object-fit:contain; border-radius:10px; }
+.pubhead .tt b { color:#fff; display:block; font-size:16px; }
+.pubhead .tt span { color:#f08a1e; font-size:11px; font-weight:700; }
+.pubhours { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:13px; font-weight:700; color:var(--g1); text-align:center; }
+.puffoot { text-align:center; color:var(--muted); font-size:12px; margin-top:16px; }
+
+.kpis { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-bottom:10px; }
+.kpi { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px; box-shadow:var(--shadow); }
+.kpi span { display:block; color:var(--muted); font-size:12px; margin-bottom:4px; }
+.kpi b { font-size:19px; color:var(--g1); font-weight:800; }
+.card.tap { display:block; border:1px solid var(--line); cursor:pointer; font-family:inherit; }
+.pill { background:#1f7a3a; color:#fff; border-radius:999px; font-size:11px; padding:2px 9px; margin-inline-start:6px; }
+.ok-line { color:#1f7a3a; font-weight:700; margin:2px 0 0; font-size:13px; }
+.mini.bad { background:#fdeaea; color:#b42318; }
+
 .login img { width:230px; height:auto; border-radius:16px; margin:0 auto 10px; display:block; }
 .chip img { width:100%; height:100%; object-fit:contain; background:#000; border-radius:11px; display:block; }
 .tagline { display:inline-block; background:#111; border:2px solid #d8a13a; color:#fff; border-radius:999px; padding:5px 14px; font-size:13px; font-weight:700; letter-spacing:.3px; margin:0 auto 10px; }
@@ -163,7 +181,7 @@ const sb = createClient(SB_URL, SB_KEY);
 const DOMAIN = '@mixo.local';
 const LOGO = window.__LOGO || 'logo.svg';
 
-const S = { me: null, items: [], cart: [], page: 'cashier', q: '', iq: '', cat: 'all', today: null, busy: false, err: '' };
+const S = { me: null, items: [], cart: [], page: 'home', q: '', iq: '', cat: 'all', today: null, busy: false, err: '' };
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -202,7 +220,7 @@ const priceText = (it) => {
 
 async function boot() {
   const { data } = await sb.auth.getSession();
-  if (!data.session) return loginView();
+  if (!data.session) { if (isPublicRoute()) return publicBoot(); loginView(); setTimeout(addPubLink, 60); return; }
   const { data: me } = await sb.from('profiles').select('*').eq('id', data.session.user.id).single();
   if (!me) { await sb.auth.signOut(); return loginView('الحساب مش مربوط بصلاحية. كلّم المدير.'); }
   S.me = me;
@@ -284,8 +302,9 @@ function header() {
 }
 
 function nav() {
-  const tabs = [['cashier', '🧾', 'الكاشير']];
+  const tabs = [['home', '🏠', 'الرئيسية'], ['cashier', '🧾', 'الكاشير']];
   if (isAdmin()) tabs.push(['items', '📦', 'الأصناف']);
+  tabs.push(['orders', '🧺', 'الطلبات']);
   tabs.push(['report', '📊', 'التقارير']);
   tabs.push(['clean', '🧽', 'النظافة']);
   if (isAdmin()) tabs.push(['staff', '👥', 'الفريق']);
@@ -303,9 +322,11 @@ function cartBar() {
 function render() {
   $('#app').innerHTML = header() + '<div class="main" id="main"></div>' + cartBar() + nav();
   const main = $('#main');
-  if (S.page === 'cashier') cashierView(main);
+  if (S.page === 'home') dashView(main);
+  else if (S.page === 'cashier') cashierView(main);
   else if (S.page === 'items') itemsView(main);
   else if (S.page === 'clean') cleanView(main);
+  else if (S.page === 'orders') ordersView(main);
   else if (S.page === 'staff') staffView(main);
   else reportView(main);
   $('#logout').onclick = async () => {
@@ -680,6 +701,253 @@ async function monthModal() {
     <h3 style="margin:16px 0 8px">باليوم</h3>
     ${days.length ? days.map((d) => `<div class="lrow"><div class="nm"><b>${esc(d)}</b><span>${num(byDay[d].count)} فاتورة</span></div><b class="pr">${money(byDay[d].total)}</b></div>`).join('') : '<p class="muted">—</p>'}`);
 }
+
+
+// ===== public order page =====
+const PUB = { menu: [], st: {}, cart: [], cat: null, done: null, mode: 'pickup' };
+const isPublicRoute = () => location.hash.replace('#', '').toLowerCase().startsWith('order');
+const pubTotal = () => PUB.cart.reduce((s, l) => s + l.price * l.qty, 0);
+const pubQty = () => PUB.cart.reduce((s, l) => s + l.qty, 0);
+const pubPrices = (it) => {
+  const raw = Array.isArray(it.sizes) && it.sizes.length ? it.sizes.map((s) => s.p) : [it.price];
+  return raw.map((v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v)));
+};
+
+function addPubLink() {
+  const box = document.querySelector('.lbox');
+  if (!box || box.querySelector('#topub')) return;
+  const a = document.createElement('a');
+  a.id = 'topub';
+  a.href = '#order';
+  a.className = 'btn ghost wide';
+  a.style.cssText = 'display:block;text-align:center;margin-top:12px;text-decoration:none';
+  a.textContent = 'اطلب أونلاين';
+  box.appendChild(a);
+}
+
+async function publicBoot() {
+  document.body.classList.add('public');
+  $('#app').innerHTML = '<div class="empty">بيتحمّل…</div>';
+  const [m, s] = await Promise.all([sb.rpc('public_menu'), sb.rpc('public_settings')]);
+  PUB.menu = Array.isArray(m.data) ? m.data : [];
+  PUB.st = (s.data && typeof s.data === 'object') ? s.data : {};
+  pubRender();
+}
+
+function pubRender() {
+  const cats = [];
+  PUB.menu.forEach((it) => { if (!cats.includes(it.category)) cats.push(it.category); });
+  const hours = PUB.st && PUB.st.hours ? PUB.st.hours : '';
+  const areas = PUB.st && PUB.st.areas ? PUB.st.areas : '';
+  const list = PUB.menu.filter((it) => !PUB.cat || it.category === PUB.cat);
+  $('#app').innerHTML = `
+  <div class="pubwrap">
+    <div class="pubhead">
+      <img src="${window.__LOGO || ''}" alt="mixō">
+      <div class="tt"><b>mixō</b><span dir="ltr">juices &amp; Ice cream &amp; Coffee</span></div>
+    </div>
+    ${hours ? `<div class="pubhours">مواعيد العمل: ${esc(hours)}</div>` : ''}
+    ${PUB.done ? `<div class="card"><h3>تم استلام طلبك ✓</h3>
+        <p>رقم الطلب <b>${esc(PUB.done.code)}</b></p>
+        <p>الإجمالي ${money(PUB.done.total)} · الدفع عند الاستلام</p>
+        <p class="muted">هنكلمك على ${esc(PUB.done.phone)} لتأكيد الطلب.</p>
+        <button class="btn wide" id="pubagain">اطلب تاني</button></div>`
+      : `<div class="cats"><button class="cat ${!PUB.cat ? 'on' : ''}" data-pcat="">الكل</button>
+          ${cats.map((c) => `<button class="cat ${PUB.cat === c ? 'on' : ''}" data-pcat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+        ${list.length ? `<div class="grid">${list.map((it) => {
+          const ps = pubPrices(it).filter((x) => x != null);
+          return `<button class="it" data-padd="${it.id}"><b>${esc(it.name)}</b><div class="pr">${ps.length > 1 ? 'من ' + num(Math.min(...ps)) : num(ps[0]) + ' ج.م'}</div></button>`;
+        }).join('')}</div>` : `<div class="empty">القائمة لسه فاضية. صاحب المحل لسه بيحط الأسعار.</div>`}
+        ${PUB.cart.length ? `<div class="cartbar"><div class="in"><b>${num(pubQty())}</b><div class="t">في السلة · ${money(pubTotal())}</div><button id="pubcheck">اطلب</button></div></div>` : ''}`}
+    <div class="puffoot">الطلب أونلاين · الدفع عند الاستلام${areas ? ' · التوصيل داخل ' + esc(areas) : ''}</div>
+  </div>`;
+  $$('[data-pcat]').forEach((b) => b.onclick = () => { PUB.cat = b.dataset.pcat || null; pubRender(); });
+  $$('[data-padd]').forEach((b) => b.onclick = () => pubAdd(PUB.menu.find((x) => x.id === b.dataset.padd)));
+  const ck = $('#pubcheck'); if (ck) ck.onclick = pubCheckout;
+  const ag = $('#pubagain'); if (ag) ag.onclick = () => { PUB.done = null; PUB.cart = []; pubRender(); };
+}
+
+function pubAdd(it) {
+  if (!it) return;
+  const ps = pubPrices(it);
+  const labels = Array.isArray(it.sizes) && it.sizes.length ? it.sizes.map((s) => s.l || '') : [''];
+  if (ps.filter((x) => x != null).length > 1) {
+    const m = modal(`<h3><span>${esc(it.name)}</span><button class="x" data-close="1">✕</button></h3>
+      ${ps.map((p, i) => (p == null ? '' : `<button class="btn ghost wide" data-pick="${i}" style="margin-bottom:8px">${esc(labels[i] || 'عادي')} · ${money(p)}</button>`)).join('')}`);
+    $$('[data-pick]', m).forEach((b) => b.onclick = () => { const i = Number(b.dataset.pick); pubPush(it, ps[i], labels[i] || ''); m.remove(); });
+    return;
+  }
+  pubPush(it, ps.find((x) => x != null), '');
+}
+
+function pubPush(it, price, label) {
+  const key = it.id + '|' + label;
+  const line = PUB.cart.find((l) => l.key === key);
+  if (line) { if (line.qty >= 50) return toast('الكمية كبيرة'); line.qty += 1; }
+  else {
+    if (PUB.cart.length >= 30) return toast('السلة كبيرة أوي');
+    PUB.cart.push({ key, id: it.id, name: it.name, label, price: Number(price), qty: 1 });
+  }
+  toast('اتضاف للسلة');
+  pubRender();
+}
+
+function pubCheckout() {
+  const m = modal(`<h3><span>إتمام الطلب</span><button class="x" data-close="1">✕</button></h3>
+    <div class="f"><label>الاسم</label><input id="pn" placeholder="اسمك"></div>
+    <div class="f"><label>رقم التليفون</label><input id="pp" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></div>
+    <div class="f"><label>طريقة الاستلام</label>
+      <div class="f2"><button class="btn ghost" id="mpick">استلام من المحل</button><button class="btn ghost" id="mdel">توصيل</button></div></div>
+    <div class="f" id="addrbox" style="${PUB.mode === 'delivery' ? '' : 'display:none'}"><label>العنوان للتوصيل</label><input id="pa" placeholder="الشارع والعلامة المميزة"></div>
+    <div class="f"><label>ملاحظة (اختياري)</label><input id="pnote" placeholder="مثال: بدون سكر"></div>
+    <p class="muted" style="margin:6px 0 10px">الإجمالي ${money(pubTotal())} · الدفع عند الاستلام</p>
+    <button class="btn wide" id="psend">تأكيد الطلب</button>`);
+  const setMode = (v) => { PUB.mode = v; $('#addrbox', m).style.display = v === 'delivery' ? '' : 'none'; };
+  $('#mpick', m).onclick = () => setMode('pickup');
+  $('#mdel', m).onclick = () => setMode('delivery');
+  $('#psend', m).onclick = async () => {
+    const name = $('#pn', m).value.trim();
+    const phone = $('#pp', m).value.trim();
+    const address = $('#pa', m).value.trim();
+    const note = $('#pnote', m).value.trim();
+    if (name.length < 2) return toast('اكتب اسمك');
+    if (phone.replace(/\D/g, '').length < 8) return toast('رقم التليفون مش صحيح');
+    if (PUB.mode === 'delivery' && address.length < 4) return toast('اكتب العنوان للتوصيل');
+    const btn = $('#psend', m); btn.disabled = true; btn.textContent = 'بيبعت…';
+    const payload = PUB.cart.map((l) => ({ id: l.id, qty: l.qty, label: l.label }));
+    const { data, error } = await sb.rpc('place_order', { p_name: name, p_phone: phone, p_note: note, p_mode: PUB.mode, p_address: address, p_items: payload });
+    if (error) { toast(error.message); btn.disabled = false; btn.textContent = 'تأكيد الطلب'; return; }
+    m.remove();
+    PUB.done = { code: data.code, total: data.total, phone };
+    PUB.cart = [];
+    pubRender();
+  };
+}
+
+// ===== orders (staff) =====
+const ST_AR = { new: 'جديد', preparing: 'قيد التحضير', ready: 'جاهز', done: 'تم', cancelled: 'ملغي' };
+const MODE_AR = { pickup: 'استلام من المحل', delivery: 'توصيل' };
+
+async function loadOrders() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const [o, l, st] = await Promise.all([
+    sb.from('orders').select('*').gte('created_at', start.toISOString()).order('created_at', { ascending: false }).limit(200),
+    sb.from('order_items').select('*').limit(3000),
+    sb.from('settings').select('*').eq('key', 'shop').maybeSingle(),
+  ]);
+  S.orders = o.data || [];
+  S.orderLines = l.data || [];
+  S.shop = (st.data && st.data.value) || {};
+}
+
+function ordersView(main) {
+  if (!S.orders) { main.innerHTML = '<div class="empty">بيتحمّل…</div>'; loadOrders().then(render); return; }
+  const lines = S.orderLines || [];
+  const shop = S.shop || {};
+  main.innerHTML = `
+    ${isAdmin() ? `<div class="card"><h3>مواعيد العمل</h3>
+      <div class="f"><label>بتظهر للعميل على صفحة الطلب (سيبها فاضية ومش هتظهر)</label>
+      <input id="ohours" value="${esc(shop.hours || '')}" placeholder="مثال: يومياً من ١٠ ص لـ ٢ ص"></div>
+      <button class="btn ghost wide" id="osaveh">حفظ</button></div>` : ''}
+    <div class="row spread" style="margin-bottom:8px"><div class="badge">${S.orders.length} طلب النهارده</div>
+      <button class="btn ghost" id="orefresh" style="padding:8px 12px">تحديث</button></div>
+    ${S.orders.length ? S.orders.map((o) => {
+      const ls = lines.filter((x) => x.order_id === o.id);
+      return `<div class="card" style="margin-bottom:10px">
+        <div class="row spread"><b>طلب ${esc(o.code || '')}</b><span class="badge">${ST_AR[o.status] || o.status}</span></div>
+        <p class="muted" style="margin:4px 0">${MODE_AR[o.mode] || o.mode} · ${new Date(o.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</p>
+        <p style="margin:4px 0"><b>${esc(o.customer_name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a></p>
+        ${o.address ? `<p class="muted" style="margin:4px 0">${esc(o.address)}</p>` : ''}
+        ${o.note ? `<p class="muted" style="margin:4px 0">ملاحظة: ${esc(o.note)}</p>` : ''}
+        ${ls.map((l) => `<div class="lrow"><div class="nm"><b>${esc(l.name)}${l.label ? ' · ' + esc(l.label) : ''}</b><span>${num(l.qty)} ×</span></div><span>${money(l.line_total)}</span></div>`).join('')}
+        <div class="row spread" style="margin-top:8px"><b>${money(o.total)}</b>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${o.status === 'new' ? `<button class="mini on" data-st="preparing" data-id="${o.id}">ابدأ التحضير</button>` : ''}
+            ${o.status === 'preparing' ? `<button class="mini on" data-st="ready" data-id="${o.id}">جاهز</button>` : ''}
+            ${o.status === 'ready' ? `<button class="mini on" data-st="done" data-id="${o.id}">تم التسليم</button>` : ''}
+            ${o.status !== 'done' && o.status !== 'cancelled' ? `<button class="mini" data-st="cancelled" data-id="${o.id}">إلغاء</button>` : ''}
+          </div>
+        </div></div>`;
+    }).join('') : '<div class="empty">مفيش طلبات النهارده</div>'}`;
+  const rf = $('#orefresh'); if (rf) rf.onclick = async () => { await loadOrders(); render(); toast('تم التحديث'); };
+  const sh = $('#osaveh'); if (sh) sh.onclick = async () => {
+    const hours = $('#ohours').value.trim();
+    const value = Object.assign({}, S.shop || {}, { hours });
+    const { error } = await sb.from('settings').upsert({ key: 'shop', value, updated_at: new Date().toISOString() });
+    if (error) return toast(error.message);
+    S.shop = value; toast('تم الحفظ'); render();
+  };
+  $$('[data-st]').forEach((b) => b.onclick = async () => {
+    const { error } = await sb.from('orders').update({ status: b.dataset.st, updated_at: new Date().toISOString() }).eq('id', b.dataset.id);
+    if (error) return toast(error.message);
+    await loadOrders(); render(); toast('تم');
+  });
+}
+
+
+// ===== dashboard =====
+async function loadDash() {
+  const mstart = new Date(); mstart.setDate(1); mstart.setHours(0, 0, 0, 0);
+  const [month, clean, ord] = await Promise.all([
+    sb.from('sales').select('total').gte('created_at', mstart.toISOString()).limit(5000),
+    sb.from('clean_checks').select('*, profiles(full_name,username)').eq('day', dayStr()).maybeSingle(),
+    sb.from('orders').select('*').order('created_at', { ascending: false }).limit(20),
+  ]);
+  S.monthTotal = (month.data || []).reduce((s, x) => s + Number(x.total || 0), 0);
+  S.cleanToday = clean.data || null;
+  S.recentOrders = ord.data || [];
+}
+
+function dashView(main) {
+  if (S.monthTotal === undefined) { main.innerHTML = '<div class="empty">بيتحمّل…</div>'; loadDash().then(render); return; }
+  const t = S.today || { total: 0, count: 0, qty: 0, top: [], sales: [] };
+  const avg = t.count ? t.total / t.count : 0;
+  const low = (S.items || []).filter((x) => x.track_stock && Number(x.stock) <= 5).sort((a, b) => Number(a.stock) - Number(b.stock)).slice(0, 6);
+  const c = S.cleanToday;
+  const who = c && c.profiles ? (c.profiles.full_name || c.profiles.username) : '';
+  const ords = S.recentOrders || [];
+  const fresh = ords.filter((o) => o.status === 'new');
+  const last = ords[0];
+  const stamp = (v) => new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  main.innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><span>مبيعات اليوم</span><b>${t.total ? money(t.total) : '—'}</b></div>
+      <div class="kpi"><span>عدد الفواتير</span><b>${t.count ? num(t.count) : '—'}</b></div>
+      <div class="kpi"><span>متوسط الفاتورة</span><b>${t.count ? money(avg) : '—'}</b></div>
+      <div class="kpi"><span>مبيعات الشهر</span><b>${S.monthTotal ? money(S.monthTotal) : '—'}</b></div>
+    </div>
+
+    <button class="card tap" data-go="orders" style="width:100%;text-align:right">
+      <h3>الطلبات الجديدة ${fresh.length ? '<span class="pill">' + num(fresh.length) + '</span>' : ''}</h3>
+      ${last ? `<div class="lrow"><div class="nm"><b>طلب ${esc(last.code || '')} · ${esc(last.customer_name)}</b><span>${ST_AR[last.status] || last.status} · ${stamp(last.created_at)}</span></div><b class="pr">${money(last.total)}</b></div>`
+        : '<p class="muted">مفيش طلبات لسه. أول ما حد يطلب من اللينك هيظهر هنا.</p>'}
+    </button>
+
+    <div class="card"><h3>الأكثر مبيعاً النهارده</h3>
+      ${t.top.length ? t.top.slice(0, 5).map((x) => `<div class="lrow"><div class="nm"><b>${esc(x.name)}</b><span>${num(x.qty)} ×</span></div><b class="pr">${money(x.total)}</b></div>`).join('')
+        : '<p class="muted">لسه مفيش مبيعات النهارده. أول فاتورة هتظهر هنا.</p>'}
+    </div>
+
+    <button class="card tap" data-go="clean" style="width:100%;text-align:right">
+      <h3>نظافة النهارده</h3>
+      ${c ? `<p class="ok-line">✓ اتسجلت ${who ? 'بواسطة ' + esc(who) : ''} · ${stamp(c.updated_at)}</p>`
+        : '<p class="muted">لسه متسجلتش النهارده. اضغط لتسجيلها.</p>'}
+    </button>
+
+    ${isAdmin() ? `<button class="card tap" data-go="items" style="width:100%;text-align:right">
+      <h3>أصناف قربت تخلص</h3>
+      ${low.length ? low.map((x) => `<div class="lrow"><div class="nm"><b>${esc(x.name)}</b><span>مخزون ${num(x.stock)}</span></div><span class="mini ${Number(x.stock) <= 0 ? 'bad' : ''}">${Number(x.stock) <= 0 ? 'خلص' : 'قليل'}</span></div>`).join('')
+        : '<p class="muted">مفيش أصناف قربت تخلص، أو لسه مفيش مخزون متسجل.</p>'}
+    </button>` : ''}
+
+    <div class="card"><h3>آخر حركة في الكاشير</h3>
+      ${t.sales.length ? t.sales.slice(0, 5).map((s) => `<div class="lrow"><div class="nm"><b>${money(s.total)}</b><span>${stamp(s.created_at)} · ${esc((s.profiles && s.profiles.full_name) || '')}</span></div><span class="badge">${num(s.item_count)} صنف</span></div>`).join('')
+        : '<p class="muted">مفيش فواتير النهارده.</p>'}
+    </div>`;
+  $$('[data-go]', main).forEach((b) => b.onclick = () => { S.page = b.dataset.go; S.q = ''; render(); });
+}
+
+window.addEventListener('hashchange', () => { if (isPublicRoute()) publicBoot(); else if (!S.me) { loginView(); setTimeout(addPubLink, 60); } });
 
 sb.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT' && S.me) { S.me = null; S.cart = []; loginView('انتهت الجلسة. سجّل الدخول تاني.'); } });
 boot();
