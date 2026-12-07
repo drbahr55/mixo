@@ -220,7 +220,8 @@ const priceText = (it) => {
 
 async function boot() {
   const { data } = await sb.auth.getSession();
-  if (!data.session) { if (isPublicRoute()) return publicBoot(); loginView(); setTimeout(addPubLink, 60); return; }
+  if (isPublicRoute()) return publicBoot();
+  if (!data.session) { loginView(); setTimeout(addPubLink, 60); return; }
   const { data: me } = await sb.from('profiles').select('*').eq('id', data.session.user.id).single();
   if (!me) { await sb.auth.signOut(); return loginView('الحساب مش مربوط بصلاحية. كلّم المدير.'); }
   S.me = me;
