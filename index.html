@@ -176,10 +176,41 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .it { transition:transform .08s ease; }
 .toast { background:#14261c; }
 
-.login img { width:230px; height:auto; border-radius:16px; margin:0 auto 10px; display:block; }
-.chip img { width:100%; height:100%; object-fit:contain; background:#000; border-radius:11px; display:block; }
-.tagline { display:inline-block; background:#111; border:2px solid #d8a13a; color:#fff; border-radius:999px; padding:5px 14px; font-size:13px; font-weight:700; letter-spacing:.3px; margin:0 auto 10px; }
-.tagline b { color:#f08a1e; }
+/* ===== home dashboard ===== */
+.hm-hero{background:#fff;border:1px solid #eef2ee;border-radius:18px;box-shadow:var(--shadow);padding:16px 16px 14px}
+.hm-lbl{font-size:12px;color:var(--muted);font-weight:700}
+.hm-big{font-size:40px;font-weight:800;color:var(--g1);line-height:1.12;margin-top:2px;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.hm-big .cur{font-size:15px;font-weight:700;color:var(--muted);margin-inline-start:6px;letter-spacing:0}
+.hm-sub{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.hm-sub>div+div{border-inline-start:1px solid var(--line);padding-inline-start:14px}
+.hm-sub b{display:block;font-size:17px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.hm-sub span{font-size:11.5px;color:var(--muted)}
+.hm-month{display:flex;align-items:center;justify-content:space-between;margin-top:12px;background:#f4f8f5;border-radius:12px;padding:9px 12px}
+.hm-month span{font-size:12px;color:var(--muted);font-weight:700}
+.hm-month b{font-size:14px;font-weight:800;color:var(--g1);font-variant-numeric:tabular-nums}
+.hm-sec{display:flex;align-items:center;gap:8px;margin:16px 2px 8px}
+.hm-sec i{width:26px;height:26px;border-radius:9px;background:#eaf3ec;display:grid;place-items:center;font-style:normal;font-size:14px;line-height:1}
+.hm-sec h3{margin:0;font-size:13.5px;font-weight:800;color:var(--ink)}
+.hm-sec .r{margin-inline-start:auto;font-size:11.5px;color:var(--muted);font-weight:600}
+.hm-tag{border-radius:999px;font-size:11px;padding:2px 9px;font-weight:800}
+.hm-tag.warn{background:#fff2e2;color:#b76a00}
+.hm-card{margin-bottom:0}
+.hm-card .one{margin:0;font-size:13px}
+.hm-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hm-grid.single{grid-template-columns:1fr}
+.hm-k{background:#fff;border:1px solid #eef2ee;border-radius:16px;box-shadow:var(--shadow);padding:13px 14px;text-align:right;font-family:inherit;display:block}
+.hm-k span{display:block;font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px}
+.hm-k b{display:block;font-size:20px;font-weight:800;color:var(--g1);font-variant-numeric:tabular-nums}
+.hm-k em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-k.warn{background:#fffaf3;border-color:#f6e2c8;box-shadow:none}
+.hm-k.warn b{color:#b76a00}
+.hm-bars{display:flex;align-items:flex-end;gap:7px;height:112px}
+.hm-bars .b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%}
+.hm-bars .bar{width:100%;max-width:24px;border-radius:6px 6px 3px 3px;background:#e3ebe5}
+.hm-bars .b.today .bar{background:linear-gradient(180deg,#3cb35c,var(--g1))}
+.hm-bars .d{font-size:10px;color:var(--muted);white-space:nowrap}
+.hm-bars .b.today .d{color:var(--g1);font-weight:800}
+@media (min-width:620px){ .hm-big{font-size:46px} }
 
 </style>
 </head>
@@ -922,15 +953,31 @@ function ordersView(main) {
 // ===== dashboard =====
 async function loadDash() {
   const mstart = new Date(); mstart.setDate(1); mstart.setHours(0, 0, 0, 0);
-  const [month, clean, ord] = await Promise.all([
+  const wstart = new Date(); wstart.setHours(0, 0, 0, 0); wstart.setDate(wstart.getDate() - 6);
+  const [month, clean, ord, wk] = await Promise.all([
     sb.from('sales').select('total').gte('created_at', mstart.toISOString()).limit(5000),
     sb.from('clean_checks').select('*, profiles(full_name,username)').eq('day', dayStr()).maybeSingle(),
     sb.from('orders').select('*').order('created_at', { ascending: false }).limit(20),
+    sb.from('sales').select('total,created_at').gte('created_at', wstart.toISOString()).limit(5000),
   ]);
   S.monthTotal = (month.data || []).reduce((s, x) => s + Number(x.total || 0), 0);
   S.cleanToday = clean.data || null;
   S.recentOrders = ord.data || [];
+  const week = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(wstart); d.setDate(wstart.getDate() + i);
+    week.push({ d, total: 0, today: i === 6 });
+  }
+  (wk.data || []).forEach((row) => {
+    const d = new Date(row.created_at); d.setHours(0, 0, 0, 0);
+    const idx = Math.round((d - wstart) / 86400000);
+    if (idx >= 0 && idx < 7) week[idx].total += Number(row.total || 0);
+  });
+  S.week = week;
+  S.weekMax = Math.max(1, ...week.map((x) => x.total));
 }
+
+const dayName = (d) => d.toLocaleDateString('ar-EG', { weekday: 'short' }).replace(/^ال/, '');
 
 function dashView(main) {
   if (S.monthTotal === undefined) { main.innerHTML = '<div class="empty">بيتحمّل…</div>'; loadDash().then(render); return; }
@@ -943,40 +990,58 @@ function dashView(main) {
   const fresh = ords.filter((o) => o.status === 'new');
   const last = ords[0];
   const stamp = (v) => new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  const week = S.week || [];
+  const wmax = S.weekMax || 1;
+  const anyWeek = week.some((x) => x.total > 0);
+  const sec = (icon, title, right) => `<div class="hm-sec"><i>${icon}</i><h3>${title}</h3>${right ? `<span class="r">${right}</span>` : ''}</div>`;
+
   main.innerHTML = `
-    <div class="kpis">
-      <div class="kpi"><span>مبيعات اليوم</span><b>${t.total ? money(t.total) : '—'}</b></div>
-      <div class="kpi"><span>عدد الفواتير</span><b>${t.count ? num(t.count) : '—'}</b></div>
-      <div class="kpi"><span>متوسط الفاتورة</span><b>${t.count ? money(avg) : '—'}</b></div>
-      <div class="kpi"><span>مبيعات الشهر</span><b>${S.monthTotal ? money(S.monthTotal) : '—'}</b></div>
-    </div>
+    <section class="hm-hero">
+      <div class="hm-lbl">مبيعات اليوم</div>
+      <div class="hm-big">${num(t.total)}<span class="cur">ج.م</span></div>
+      <div class="hm-sub">
+        <div><b>${num(t.count)}</b><span>فواتير</span></div>
+        <div><b>${money(avg)}</b><span>متوسط الفاتورة</span></div>
+      </div>
+      <div class="hm-month"><span>مبيعات الشهر</span><b>${money(S.monthTotal)}</b></div>
+    </section>
 
-    <button class="card tap" data-go="orders" style="width:100%;text-align:right">
-      <h3>الطلبات الجديدة ${fresh.length ? '<span class="pill">' + num(fresh.length) + '</span>' : ''}</h3>
+    ${sec('🧾', 'الطلبات', fresh.length ? `<span class="hm-tag warn">${num(fresh.length)} جديد</span>` : '')}
+    <button class="card tap hm-card" data-go="orders" style="width:100%;text-align:right">
       ${last ? `<div class="lrow"><div class="nm"><b>طلب ${esc(last.code || '')} · ${esc(last.customer_name)}</b><span>${ST_AR[last.status] || last.status} · ${stamp(last.created_at)}</span></div><b class="pr">${money(last.total)}</b></div>`
-        : '<p class="muted">مفيش طلبات لسه. أول ما حد يطلب من اللينك هيظهر هنا.</p>'}
+        : '<p class="muted one">مفيش طلبات لسه. أول ما حد يطلب من اللينك هيظهر هنا.</p>'}
     </button>
 
-    <div class="card"><h3>الأكثر مبيعاً النهارده</h3>
-      ${t.top.length ? t.top.slice(0, 5).map((x) => `<div class="lrow"><div class="nm"><b>${esc(x.name)}</b><span>${num(x.qty)} ×</span></div><b class="pr">${money(x.total)}</b></div>`).join('')
-        : '<p class="muted">لسه مفيش مبيعات النهارده. أول فاتورة هتظهر هنا.</p>'}
+    ${sec('📈', 'مبيعات آخر ٧ أيام', `النهارده ${money(t.total)}`)}
+    <div class="card hm-card">
+      ${anyWeek ? `<div class="hm-bars">${week.map((x) => `<div class="b${x.today ? ' today' : ''}"><div class="bar" style="height:${Math.max(4, Math.round((x.total / wmax) * 82))}px"></div><div class="d">${x.today ? 'النهارده' : dayName(x.d)}</div></div>`).join('')}</div>`
+        : '<p class="muted one">لسه مفيش مبيعات في آخر ٧ أيام.</p>'}
     </div>
 
-    <button class="card tap" data-go="clean" style="width:100%;text-align:right">
-      <h3>نظافة النهارده</h3>
-      ${c ? `<p class="ok-line">✓ اتسجلت ${who ? 'بواسطة ' + esc(who) : ''} · ${stamp(c.updated_at)}</p>`
-        : '<p class="muted">لسه متسجلتش النهارده. اضغط لتسجيلها.</p>'}
-    </button>
+    ${sec('🏆', 'الأكثر مبيعاً النهارده', t.top.length ? `${num(t.qty)} صنف` : '')}
+    <div class="card hm-card">
+      ${t.top.length ? t.top.slice(0, 5).map((x) => `<div class="lrow"><div class="nm"><b>${esc(x.name)}</b><span>${num(x.qty)} ×</span></div><b class="pr">${money(x.total)}</b></div>`).join('')
+        : '<p class="muted one">لسه مفيش مبيعات النهارده. أول فاتورة هتظهر هنا.</p>'}
+    </div>
 
-    ${isAdmin() ? `<button class="card tap" data-go="items" style="width:100%;text-align:right">
-      <h3>أصناف قربت تخلص</h3>
-      ${low.length ? low.map((x) => `<div class="lrow"><div class="nm"><b>${esc(x.name)}</b><span>مخزون ${num(x.stock)}</span></div><span class="mini ${Number(x.stock) <= 0 ? 'bad' : ''}">${Number(x.stock) <= 0 ? 'خلص' : 'قليل'}</span></div>`).join('')
-        : '<p class="muted">مفيش أصناف قربت تخلص، أو لسه مفيش مخزون متسجل.</p>'}
-    </button>` : ''}
+    ${sec('✅', 'حالة النهارده')}
+    <div class="hm-grid${isAdmin() ? '' : ' single'}">
+      <button class="hm-k tap${c ? '' : ' warn'}" data-go="clean">
+        <span>نظافة النهارده</span>
+        <b>${c ? 'اتسجلت' : 'لسه'}</b>
+        <em>${c ? `${who ? esc(who) + ' · ' : ''}${stamp(c.updated_at)}` : 'اضغط لتسجيلها'}</em>
+      </button>
+      ${isAdmin() ? `<button class="hm-k tap${low.length ? ' warn' : ''}" data-go="items">
+        <span>أصناف قربت تخلص</span>
+        <b>${low.length ? num(low.length) : 'مفيش'}</b>
+        <em>${low.length ? esc(low[0].name) + (low.length > 1 ? ' وغيرها' : '') : 'المخزون تمام'}</em>
+      </button>` : ''}
+    </div>
 
-    <div class="card"><h3>آخر حركة في الكاشير</h3>
+    ${sec('⏱', 'آخر حركة في الكاشير', t.sales.length ? `${num(t.sales.length)} فاتورة` : '')}
+    <div class="card hm-card">
       ${t.sales.length ? t.sales.slice(0, 5).map((s) => `<div class="lrow"><div class="nm"><b>${money(s.total)}</b><span>${stamp(s.created_at)} · ${esc((s.profiles && s.profiles.full_name) || '')}</span></div><span class="badge">${num(s.item_count)} صنف</span></div>`).join('')
-        : '<p class="muted">مفيش فواتير النهارده.</p>'}
+        : '<p class="muted one">مفيش فواتير النهارده.</p>'}
     </div>`;
   $$('[data-go]', main).forEach((b) => b.onclick = () => { S.page = b.dataset.go; S.q = ''; render(); });
 }
